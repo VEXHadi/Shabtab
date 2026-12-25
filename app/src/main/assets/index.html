@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>شب‌تاب</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;800&display=swap">
+<style>
+:root{--bg:#0b1026;--ink:#eef3ff;--glow:#ffe066;--foe:#ff6b8a;--coin:#6fe3c1;color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;overflow:hidden;touch-action:none;user-select:none}
+canvas{display:block;width:100%;height:100%}
+#panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#0b1026d9;text-align:center;direction:rtl;overflow:auto}
+h1{margin:0;font-size:2.6rem;color:var(--glow)} p{margin:0;max-width:30ch;line-height:1.8}
+button{font:800 1rem Vazirmatn,Tahoma,sans-serif;border:0;border-radius:12px;padding:12px 16px;width:min(280px,100%);background:var(--glow);color:#20190a}
+button.alt{background:#232c57;color:var(--ink)} button:disabled{opacity:.45}
+</style>
+<canvas id="c"></canvas>
+<div id="panel"></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),panel=document.getElementById('panel');
+let W,H,state='menu',p,foes,shots,drops,t,score,spawn,fire,revived,last=0,target;
+let save={coins:0,best:0,rate:0,power:0};
+try{Object.assign(save,JSON.parse(localStorage.getItem('shabtab')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('shabtab',JSON.stringify(save))}catch(e){}};
+const fa=n=>Math.floor(n).toLocaleString('fa-IR');
+const cost=l=>30*(l+1)*(l+1);
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+
+function btn(text,fn,cls,off){const b=document.createElement('button');b.textContent=text;b.className=cls||'';b.disabled=!!off;b.onclick=fn;panel.append(b)}
+function screen(title,msg){panel.hidden=false;panel.style.display='';panel.innerHTML='';const h=document.createElement('h1'),m=document.createElement('p');h.textContent=title;m.textContent=msg;panel.append(h,m)}
+function hide(){panel.style.display='none'}
+function menu(){state='menu';screen('شب‌تاب','انگشتت را بکش تا فرار کنی. شلیک خودکار است. سکه‌ها را جمع کن. رکورد: '+fa(save.best));
+  btn('شروع',start);
+  shop('rate','سرعت شلیک');shop('power','قدرت شلیک')}
+function shop(k,name){const l=save[k],max=l>=5,c=cost(l);
+  btn(max?name+' (کامل)':name+' — '+fa(c)+' سکه ('+fa(save.coins)+' داری)',()=>{save.coins-=c;save[k]++;store();menu()},'alt',max||save.coins<c)}
+function start(){p={x:W/2,y:H*.75};target={...p};foes=[];shots=[];drops=[];t=0;score=0;spawn=1;fire=0;revived=false;state='play';hide()}
+function over(){state='over';save.best=Math.max(save.best,Math.floor(score));store();
+  screen('خاموش شدی','امتیاز: '+fa(score)+' — رکورد: '+fa(save.best));
+  if(!revived)btn('ادامه با تبلیغ (فعلاً آزمایشی)',revive);
+  btn('دوباره',start);btn('منو و ارتقا',menu,'alt')}
+// جای تبلیغ جایزه‌ای: بعد از تماشای کامل، این تابع صدا زده شود
+function revive(){revived=true;foes=[];state='play';hide()}
+
+let drag=null;
+addEventListener('pointerdown',e=>{if(state==='play')drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{if(state!=='play'||!drag)return;
+  target.x=Math.max(14,Math.min(W-14,target.x+(e.clientX-drag.x)*1.3));
+  target.y=Math.max(14,Math.min(H-14,target.y+(e.clientY-drag.y)*1.3));drag={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',()=>drag=null);addEventListener('pointercancel',()=>drag=null);
+
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function update(dt){
+  t+=dt;score+=dt*5;
+  p.x+=(target.x-p.x)*Math.min(1,dt*18);p.y+=(target.y-p.y)*Math.min(1,dt*18);
+  spawn-=dt;
+  if(spawn<=0){spawn=Math.max(.3,1.1-t*.012);
+    const big=t>20&&Math.random()<.15,side=Math.random();
+    foes.push({x:side<.7?Math.random()*W:(side<.85?-30:W+30),y:side<.7?-30:Math.random()*H*.5,r:big?24:13,hp:big?6:2,v:(big?45:75)+Math.min(t,90)})}
+  fire-=dt;
+  if(fire<=0&&foes.length){fire=.45-save.rate*.05;
+    const f=foes.reduce((a,b)=>dist(p,a)<dist(p,b)?a:b),a=Math.atan2(f.y-p.y,f.x-p.x);
+    shots.push({x:p.x,y:p.y,vx:Math.cos(a)*520,vy:Math.sin(a)*520})}
+  for(const s of shots){s.x+=s.vx*dt;s.y+=s.vy*dt;
+    for(const f of foes)if(!s.dead&&f.hp>0&&dist(s,f)<f.r+4){s.dead=true;f.hp-=1+save.power*.4;
+      if(f.hp<=0){score+=f.r>20?40:10;drops.push({x:f.x,y:f.y,n:f.r>20?5:1,life:7})}}}
+  shots=shots.filter(s=>!s.dead&&s.x>-20&&s.x<W+20&&s.y>-20&&s.y<H+20);
+  foes=foes.filter(f=>f.hp>0);
+  for(const f of foes){const a=Math.atan2(p.y-f.y,p.x-f.x);f.x+=Math.cos(a)*f.v*dt;f.y+=Math.sin(a)*f.v*dt;
+    if(dist(p,f)<f.r+8){over();return}}
+  for(const d of drops){d.life-=dt;const r=dist(p,d);
+    if(r<90){d.x+=(p.x-d.x)*dt*8;d.y+=(p.y-d.y)*dt*8}
+    if(r<18){save.coins+=d.n;d.life=0;store()}}
+  drops=drops.filter(d=>d.life>0)}
+function dot(x,y,r,c,glow){g.shadowColor=c;g.shadowBlur=glow||0;g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.shadowBlur=0}
+function draw(now){
+  g.fillStyle='#0b1026';g.fillRect(0,0,W,H);
+  for(let i=0;i<40;i++)dot((i*137)%W,(i*89+now*.015*(1+i%3))%H,1,'#44508a');
+  if(!p)return;
+  for(const d of drops)dot(d.x,d.y,d.n>1?7:4,'#6fe3c1',8);
+  for(const s of shots)dot(s.x,s.y,3,'#fff3b0',8);
+  for(const f of foes){dot(f.x,f.y,f.r,'#ff6b8a',12);dot(f.x-f.r*.3,f.y-2,3,'#0b1026');dot(f.x+f.r*.3,f.y-2,3,'#0b1026')}
+  dot(p.x-9,p.y-3,6,'#aebbff88');dot(p.x+9,p.y-3,6,'#aebbff88');dot(p.x,p.y,9,'#ffe066',28);
+  g.fillStyle='#eef3ff';g.font='800 18px Vazirmatn,Tahoma';g.textAlign='right';g.direction='rtl';
+  g.fillText('امتیاز '+fa(score),W-16,34);g.fillText('سکه '+fa(save.coins),W-16,60)}
+function loop(now){const dt=Math.min(.033,(now-last)/1000||0);last=now;if(state==='play'&&!document.hidden)update(dt);draw(now);requestAnimationFrame(loop)}
+menu();requestAnimationFrame(loop);
+</script>
