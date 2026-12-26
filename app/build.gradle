@@ -2,5 +2,5 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.example.shabtab'
     compileSdk 35
-    defaultConfig { applicationId 'com.example.shabtab'; minSdk 23; targetSdk 35; versionCode 6; versionName '6.0' }
+    defaultConfig { applicationId 'com.example.shabtab'; minSdk 23; targetSdk 35; versionCode 9; versionName '9.0' }
 }
